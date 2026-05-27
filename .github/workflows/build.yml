@@ -1,0 +1,104 @@
+name: Build Releases
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install rumps py2app
+
+      - name: Build .app
+        run: python setup.py py2app --no-strip
+
+      - name: Zip .app
+        run: |
+          cd dist
+          zip -r ../cc-login-mac.zip cc-login.app
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cc-login-mac
+          path: cc-login-mac.zip
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install pystray Pillow keyring pyinstaller
+
+      - name: Build .exe
+        run: |
+          pyinstaller --onefile --windowed --name cc-login --icon=assets/icon.ico cc-login-win.py
+        continue-on-error: true
+
+      - name: Build .exe (no icon fallback)
+        if: failure()
+        run: pyinstaller --onefile --windowed --name cc-login cc-login-win.py
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cc-login-windows
+          path: dist/cc-login.exe
+
+  release:
+    needs: [build-mac, build-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Mac artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: cc-login-mac
+
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: cc-login-windows
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            cc-login-mac.zip
+            cc-login.exe
+          body: |
+            ## Download
+
+            | Platform | File | 说明 |
+            |----------|------|------|
+            | macOS | `cc-login-mac.zip` | 解压后拖入 Applications 文件夹 |
+            | Windows | `cc-login.exe` | 直接运行，托盘图标出现在右下角 |
+
+            ## 安装
+
+            **macOS**
+            ```
+            unzip cc-login-mac.zip
+            cp -R cc-login.app /Applications/
+            open /Applications/cc-login.app
+            ```
+
+            **Windows**
+            下载 `cc-login.exe`，双击运行，在系统托盘（右下角）找到图标。
